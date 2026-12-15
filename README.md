@@ -1,111 +1,226 @@
 # AI Inventory Management Agent
 
-AI Inventory Management Agent is a compact inventory assistant built for a
-technical challenge. Users can ask natural-language questions, inspect stock,
-update quantities, and add products through a React interface. The FastAPI
-backend orchestrates Groq tool calling and communicates with a local FastMCP
-server over stdio. The MCP server is the only application layer that accesses
-SQLite.
+An AI-powered inventory management system that enables users to manage products, track stock levels, search inventory, and perform stock updates using natural-language conversations.
 
-## Problem statement
+Built using **Python, FastMCP, MCP, Groq, FastAPI, React, TypeScript, and SQLite**, the application demonstrates how LLM-powered agents can interact with real-world systems through custom MCP tools.
 
-Inventory data is often spread across product records, variants, and stock
-tables. This project provides a small, understandable interface for common
-inventory operations without exposing database access to the AI orchestration
-or frontend layers.
+---
 
-The design is intentionally sized for a 120-minute technical challenge:
-SQLite, four core tables, four MCP tools, a bounded in-memory conversation
-store, and a simple React client.
+## 1. Problem Statement
 
-## Features
+Traditional inventory management systems require users to navigate dashboards, search through product records, and manually perform database operations.
 
-- Natural-language inventory queries through Groq tool calling.
-- Product and SKU search, including optional category filtering.
-- Available, low-stock, and out-of-stock status calculation.
-- Absolute stock quantity updates with non-negative validation.
-- Product creation with one variant and an initial inventory record.
-- Dynamically discovered MCP tools through the MCP Python SDK.
-- SQLite foreign-key, uniqueness, and non-negative value constraints.
-- Repeatable sample-data seeding without duplicate records.
-- FastAPI `/api/chat` and `/api/health` endpoints.
-- React + Vite chat interface with readable structured inventory results.
+This project simplifies inventory management through a conversational AI interface.
 
-## Architecture
+Users can interact with the system using natural language, such as:
+
+- "Show me all low-stock products."
+- "Find products in the Electronics category."
+- "What is the current stock of SKU LAP-001?"
+- "Update the stock quantity of LAP-001 to 25."
+- "Add a new Wireless Mouse with 50 units in stock."
+
+The AI interprets user requests, selects the appropriate MCP tool, executes the operation through the custom MCP server, and returns human-readable results.
+
+**Core principle:** The AI does not directly access the database. All inventory operations are performed through the custom MCP server.
+
+---
+
+## 2. Key Features
+
+### AI-Powered Inventory Management
+- Natural-language interaction with inventory data.
+- LLM-powered tool selection using Groq.
+- Context-aware conversational interactions.
+- Dynamic MCP tool discovery and execution.
+
+### Product Management
+- Search products by name, SKU, or category.
+- Retrieve product, variant, and pricing information.
+- Add new products with variants and initial inventory.
+- Prevent duplicate SKU entries.
+
+### Stock Management
+- Retrieve low-stock products.
+- Identify out-of-stock products.
+- Check individual SKU stock status.
+- Update stock quantities.
+- Automatically calculate stock status.
+
+### System Reliability
+- SQLite relational database.
+- Foreign-key constraints.
+- Input validation.
+- Parameterized SQL queries.
+- Transactional product creation.
+- Error handling and structured tool responses.
+
+### User Interface
+- React-based conversational interface.
+- Real-time chat interaction.
+- Loading and error states.
+- Structured inventory responses.
+- MCP tool execution visibility.
+
+---
+
+## 3. System Architecture
+
+The application follows a modular architecture that separates the frontend, AI orchestration, MCP communication, business logic, and database operations.
 
 ```mermaid
-flowchart LR
-    UI[React + Vite frontend] -->|POST /api/chat| API[FastAPI orchestration layer]
-    API --> GROQ[Groq chat completions]
-    API -->|MCP SDK over stdio| MCP[FastMCP inventory server]
-    MCP --> TOOLS[Four MCP tool definitions]
-    TOOLS --> SERVICE[InventoryService]
-    SERVICE --> DB[(SQLite inventory.db)]
-    INIT[init_db.py] --> DB
-    SEED[seed.py] --> DB
+flowchart TD
+    USER[User]
+
+    subgraph FRONTEND["Frontend Layer"]
+        UI[React + TypeScript + Vite]
+    end
+
+    subgraph BACKEND["Backend Layer"]
+        API[FastAPI]
+        ORCH[Groq AI Orchestrator]
+        CLIENT[MCP Client]
+    end
+
+    subgraph MCP["MCP Layer"]
+        SERVER[Custom FastMCP Server]
+        TOOLS[Inventory MCP Tools]
+        SERVICE[Inventory Service]
+    end
+
+    subgraph DATABASE["Database Layer"]
+        DB[(SQLite Database)]
+    end
+
+    USER --> UI
+    UI -->|HTTP REST| API
+    API --> ORCH
+    ORCH <-->|LLM Tool Calling| GROQ[Groq API]
+    ORCH --> CLIENT
+    CLIENT <-->|MCP Protocol - stdio| SERVER
+    SERVER --> TOOLS
+    TOOLS --> SERVICE
+    SERVICE --> DB
 ```
 
-### Request flow
+### Architecture Components
 
-1. The frontend sends a natural-language message to FastAPI.
-2. FastAPI discovers the MCP tool definitions and converts them to Groq
-   function schemas.
-3. Groq selects one or more tools and returns their arguments.
-4. FastAPI validates the selected tool against the discovered allowlist and
-   calls it through the MCP Python SDK.
-5. The FastMCP server delegates to `InventoryService`, which performs the
-   database operation.
-6. Tool results are sent back to Groq for the final response.
-7. FastAPI returns the final response and structured tool results to the
-   frontend.
+| Component | Responsibility |
+|---|---|
+| React + Vite | User interface and conversational interaction |
+| FastAPI | HTTP API and backend orchestration |
+| Groq API | Natural-language understanding and tool selection |
+| MCP Client | Discovers and invokes MCP tools |
+| FastMCP Server | Exposes inventory functionality through MCP |
+| Inventory Service | Implements inventory business logic |
+| SQLite | Persistent inventory storage |
 
-## Technology stack
+### Request Execution Flow
 
-- **Python 3.11+**
-- **FastAPI** and **Uvicorn** for the HTTP API
-- **FastMCP 2.x** for the local MCP server
-- **MCP Python SDK** provided through FastMCP dependencies
-- **Groq Python SDK** for tool-calling orchestration
-- **SQLite** for local persistence
-- **React, TypeScript, and Vite** for the frontend
-- **pytest** for automated tests
+1. The user submits a natural-language message through the React interface.
+2. React sends the request to the FastAPI backend.
+3. FastAPI forwards the conversation to the Groq LLM.
+4. The orchestrator discovers available MCP tools and provides their schemas to Groq.
+5. Groq determines which tool should be executed.
+6. FastAPI validates the requested tool and its arguments.
+7. The MCP client invokes the selected tool through stdio transport.
+8. The FastMCP server executes the corresponding inventory service operation.
+9. The inventory service interacts with SQLite.
+10. The tool result is returned to the Groq orchestrator.
+11. Groq generates a natural-language response.
+12. FastAPI returns the response to React.
 
-## Project structure
+---
+
+## 4. Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| Python 3.11+ | Backend development |
+| FastAPI | REST API and orchestration |
+| FastMCP 2.x | Custom MCP server |
+| MCP Python SDK | MCP client-server communication |
+| Groq API | LLM inference and tool calling |
+| SQLite | Relational database |
+| React | Frontend development |
+| TypeScript | Frontend type safety |
+| Vite | Frontend development server and build |
+| pytest | Backend testing |
+
+---
+
+## 5. Project Structure
 
 ```text
 AIInventoryManagement/
+│
 ├── app/
+│   │
 │   ├── api/
-│   │   ├── groq_orchestrator.py  # Groq tool-calling loop
-│   │   ├── main.py               # FastAPI app and routes
-│   │   ├── mcp_client.py         # MCP SDK stdio client lifecycle
-│   │   └── models.py             # API request/response models
+│   │   ├── __init__.py
+│   │   ├── main.py
+│   │   ├── models.py
+│   │   ├── mcp_client.py
+│   │   └── groq_orchestrator.py
+│   │
 │   ├── database/
-│   │   ├── connection.py         # SQLite connections and paths
-│   │   ├── init_db.py            # Schema initialization command
-│   │   ├── schema.sql            # Four-table schema and constraints
-│   │   └── seed.py               # Repeatable sample data
+│   │   ├── __init__.py
+│   │   ├── connection.py
+│   │   ├── schema.sql
+│   │   ├── init_db.py
+│   │   └── seed.py
+│   │
 │   ├── services/
-│   │   └── inventory_service.py  # Inventory business logic and queries
+│   │   ├── __init__.py
+│   │   └── inventory_service.py
+│   │
 │   ├── tools/
-│   │   └── inventory_tools.py    # FastMCP tool definitions
+│   │   ├── __init__.py
+│   │   └── inventory_tools.py
+│   │
 │   ├── utils/
-│   │   └── validators.py         # Shared validation helpers
-│   └── server.py                 # FastMCP server construction
-├── frontend/                     # React + Vite client
-├── tests/                        # Database, service, MCP, API, and orchestration tests
-├── data/                         # Local SQLite files; ignored by Git
-├── main.py                       # stdio MCP server entry point
+│   │   ├── __init__.py
+│   │   └── validators.py
+│   │
+│   └── server.py
+│
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── pages/
+│   │   ├── services/
+│   │   ├── types/
+│   │   ├── App.tsx
+│   │   └── main.tsx
+│   │
+│   ├── package.json
+│   ├── vite.config.ts
+│   └── index.html
+│
+├── tests/
+│   ├── test_database.py
+│   ├── test_inventory_service.py
+│   ├── test_mcp_tools.py
+│   ├── test_api.py
+│   └── test_orchestrator.py
+│
+├── data/
+│   └── inventory.db
+│
+├── main.py
 ├── requirements.txt
 ├── .env.example
 ├── .gitignore
 └── README.md
 ```
 
-## Database schema and relationships
+---
 
-The schema is defined in [`app/database/schema.sql`](./app/database/schema.sql)
-and contains exactly four tables:
+## 6. Database Design
+
+The application uses SQLite with four relational tables.
+
+### Entity Relationship Diagram
 
 ```mermaid
 erDiagram
@@ -117,12 +232,14 @@ erDiagram
         INTEGER category_id PK
         TEXT category_name UK
     }
+
     Products {
         INTEGER product_id PK
         INTEGER category_id FK
         TEXT product_name
         TEXT description
     }
+
     ProductVariants {
         INTEGER variant_id PK
         INTEGER product_id FK
@@ -130,6 +247,7 @@ erDiagram
         TEXT variant_name
         REAL price
     }
+
     Inventory {
         INTEGER inventory_id PK
         INTEGER variant_id FK_UK
@@ -138,210 +256,420 @@ erDiagram
     }
 ```
 
-Constraints include:
+### Table Descriptions
 
-- Foreign-key enforcement enabled for SQLite connections.
-- Unique category names, SKUs, product/category pairs, and inventory variants.
-- `NOT NULL` constraints on required identifiers and business fields.
-- Non-negative `price`, `quantity`, and `reorder_level` checks.
+**Categories**
+- Stores product categories.
+- Each category can contain multiple products.
 
-Stock status is calculated as:
+**Products**
+- Stores product information.
+- References its associated category.
 
-- `out_of_stock`: `quantity == 0`
-- `low_stock`: `0 < quantity <= reorder_level`
-- `available`: `quantity > reorder_level`
+**ProductVariants**
+- Stores product variants and SKU information.
+- Each product can have multiple variants.
 
-## MCP tools
+**Inventory**
+- Stores stock quantity and reorder level.
+- Each variant has one inventory record.
 
-The tools are registered in [`app/tools/inventory_tools.py`](./app/tools/inventory_tools.py)
-and delegate to [`InventoryService`](./app/services/inventory_service.py).
+### Database Constraints
 
-| Tool | Responsibility |
-| --- | --- |
-| `search_products` | Search product names, descriptions, variants, or SKUs, with an optional exact category filter. |
-| `get_stock_status` | Return the quantity, reorder level, and calculated status for an exact SKU. |
-| `update_stock` | Set the absolute quantity for an exact SKU; quantity must be non-negative. |
-| `add_product` | Create a product, one variant, and its initial inventory record. |
+- Primary-key constraints.
+- Foreign-key relationships.
+- Unique SKU values.
+- Unique inventory variant references.
+- NOT NULL constraints for required fields.
+- Non-negative price, quantity, and reorder level.
+- SQLite foreign-key enforcement.
 
-## Installation
+### Stock Classification Rules
 
-From the repository root on Windows PowerShell:
+| Stock condition | Business rule |
+|---|---|
+| Out of Stock | quantity = 0 |
+| Low Stock | 0 < quantity <= reorder_level |
+| Available | quantity > reorder_level |
+
+Stock status is calculated dynamically from inventory quantity and reorder level.
+
+---
+
+## 7. MCP Tools
+
+The custom FastMCP server exposes four inventory management tools.
+
+### 1. search_products
+
+Searches products using product names, descriptions, variants, SKUs, or category filters.
+
+Example:
+
+```json
+{
+  "query": "Wireless Mouse"
+}
+```
+
+Returns matching product details, variants, SKU, price, quantity, and stock status.
+
+### 2. get_stock_status
+
+Retrieves inventory information according to stock status.
+
+Supported status filters:
+
+- `low_stock`
+- `out_of_stock`
+- `all`
+
+Example:
+
+```json
+{
+  "status": "low_stock"
+}
+```
+
+Returns matching products with quantities and reorder levels.
+
+### 3. update_stock
+
+Updates the absolute stock quantity of an existing product variant using its SKU.
+
+Example:
+
+```json
+{
+  "sku": "LAP-001",
+  "quantity": 25
+}
+```
+
+The operation sets the new quantity to 25 rather than incrementing the existing quantity.
+
+### 4. add_product
+
+Creates a new product, variant, and inventory record.
+
+Example:
+
+```json
+{
+  "category_name": "Electronics",
+  "product_name": "Wireless Mouse",
+  "description": "Wireless optical mouse",
+  "sku": "MOU-101",
+  "variant_name": "Black",
+  "price": 799,
+  "quantity": 50,
+  "reorder_level": 10
+}
+```
+
+The operation uses a database transaction to maintain data consistency.
+
+---
+
+## 8. Installation and Setup
+
+### Prerequisites
+
+Install the following:
+
+- Python 3.11 or higher.
+- Node.js and npm.
+- Git.
+- A Groq API key.
+
+### Step 1: Clone the Repository
+
+```bash
+git clone <YOUR_GITHUB_REPOSITORY_URL>
+
+cd AIInventoryManagement
+```
+
+### Step 2: Create a Python Virtual Environment
+
+Windows PowerShell:
 
 ```powershell
 python -m venv .venv
+
 .\.venv\Scripts\Activate.ps1
+```
+
+### Step 3: Install Backend Dependencies
+
+```powershell
 python -m pip install --upgrade pip
+
 pip install -r requirements.txt
 ```
 
-For the frontend:
+### Step 4: Configure Environment Variables
 
-```powershell
-cd frontend
-npm install
-```
-
-## Environment configuration
-
-Create a local environment file from [`.env.example`](./.env.example):
+Create a `.env` file:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Set `GROQ_API_KEY` in `.env`. The key is loaded by the backend only and is
-never sent to the React frontend or the child MCP server process. You can
-override the model with `GROQ_MODEL`; the default is
-`openai/gpt-oss-120b`.
+Add your Groq API key:
 
-Never commit `.env` or real API keys.
+```env
+GROQ_API_KEY=your_groq_api_key
 
-## Database initialization
+GROQ_MODEL=openai/gpt-oss-120b
+```
 
-Schema creation and sample-data seeding are intentionally separate:
+The model setting can be changed to another Groq-supported model with tool-calling capabilities.
+
+**Security:** Never expose your Groq API key in frontend code or commit your `.env` file to GitHub.
+
+### Step 5: Initialize the Database
+
+Run:
 
 ```powershell
 python -m app.database.init_db
+```
+
+### Step 6: Insert Sample Data
+
+```powershell
 python -m app.database.seed
 ```
 
-The default database is `data/inventory.db`. To use another SQLite file:
+The seed script inserts sample categories, products, variants, and inventory records.
 
-```powershell
-python -m app.database.init_db --database data/test_inventory.db
-python -m app.database.seed --database data/test_inventory.db
-```
+It is designed to support repeatable execution without creating duplicate records.
 
-The seed command is repeatable and uses conflict-safe inserts.
+---
 
-## Run the MCP server
+## 9. Running the Application
 
-The MCP server uses stdio transport, which is suitable for Claude Desktop and
-for the FastAPI MCP client:
+The application has two main processes: the FastAPI backend and React frontend.
 
-```powershell
-python main.py
-```
+The FastAPI backend manages the MCP client lifecycle and launches the MCP server as a subprocess.
 
-The server writes diagnostics to stderr so stdout remains available for MCP
-messages. It registers the four inventory tools dynamically through FastMCP.
+### Terminal 1: Start FastAPI Backend
 
-## Run the FastAPI backend
+From the project root:
 
 ```powershell
 uvicorn app.api.main:app --reload --port 8000
 ```
 
-Useful endpoints:
+Backend URL:
 
 ```text
-GET  http://127.0.0.1:8000/api/health
-POST http://127.0.0.1:8000/api/chat
+http://127.0.0.1:8000
+```
+
+API documentation:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+Health endpoint:
+
+```text
+http://127.0.0.1:8000/api/health
+```
+
+Chat endpoint:
+
+```text
+http://127.0.0.1:8000/api/chat
+```
+
+### Terminal 2: Start React Frontend
+
+Open another terminal:
+
+```powershell
+cd frontend
+
+npm install
+
+npm run dev
+```
+
+Open the local URL displayed by Vite, typically:
+
+```text
+http://localhost:5173
+```
+
+The frontend communicates with FastAPI through the configured Vite API proxy.
+
+---
+
+## 10. API Endpoints
+
+### Health Check
+
+```http
+GET /api/health
+```
+
+Checks backend availability and reports the MCP tools discovered by the backend.
+
+### Chat Endpoint
+
+```http
+POST /api/chat
 ```
 
 Example request:
 
 ```json
 {
-  "message": "Show low-stock products",
+  "message": "Show me all low-stock products",
   "conversation_id": null
 }
 ```
 
-Use the returned `conversation_id` for follow-up messages. The API also
-exposes `/api/health`, which reports the tools dynamically discovered from the
-MCP server.
-
-## Run the React frontend
-
-Start the backend first, then in a second terminal:
-
-```powershell
-cd frontend
-npm run dev
-```
-
-Open the Vite URL shown in the terminal, usually `http://localhost:5173`.
-The Vite configuration proxies `/api` requests to the FastAPI backend.
-
-Create a production build with:
-
-```powershell
-npm run build
-```
-
-## Claude Desktop configuration
-
-Claude Desktop launches the stdio MCP server directly. Edit the Claude Desktop
-configuration file on Windows, normally:
-
-```text
-%APPDATA%\Claude\claude_desktop_config.json
-```
-
-Use the absolute Python executable from the project virtual environment and
-the absolute path to [`main.py`](./main.py):
+Example follow-up request:
 
 ```json
 {
-  "mcpServers": {
-    "ai-inventory": {
-      "command": "C:\\Users\\DELL\\OneDrive\\Desktop\\InventoryManagementAI\\.venv\\Scripts\\python.exe",
-      "args": [
-        "C:\\Users\\DELL\\OneDrive\\Desktop\\InventoryManagementAI\\main.py"
-      ]
-    }
-  }
+  "message": "Update the stock of LAP-001 to 25",
+  "conversation_id": "existing-conversation-id"
 }
 ```
 
-Adjust the paths if the repository or virtual environment is in a different
-location. Restart Claude Desktop completely after saving the file. Verify the
-connection by checking that `search_products`, `get_stock_status`,
-`update_stock`, and `add_product` are available in the Claude tool list.
+The backend returns the AI-generated response, conversation identifier, and structured tool execution information according to its response schema.
 
-## Example natural-language queries
+---
 
-- `Find products containing mouse.`
-- `Search the Electronics category for keyboards.`
-- `Show the stock status for SKU WM-BLK.`
-- `Which variants are low stock?`
-- `Which products are out of stock?`
-- `Set the quantity for WM-WHT to 12.`
-- `Add a black ceramic mug in Home Appliances with SKU MUG-BLK, price 14.99, quantity 20, and reorder level 5.`
+## 11. Example Natural-Language Queries
 
-## Testing
+Try the following queries in the AI Inventory Assistant:
 
-Run the Python test suite from the repository root:
+### Product Search
+
+- Find products containing mouse.
+- Search for SKU LAP-001.
+- Show products in the Electronics category.
+- Find all available keyboards.
+
+### Stock Monitoring
+
+- Show all low-stock products.
+- Which products are out of stock?
+- Show me all inventory records.
+- Check the stock status of SKU MOU-101.
+
+### Stock Updates
+
+- Set the stock quantity of LAP-001 to 25.
+- Update the inventory of MOU-101 to 100.
+
+### Product Creation
+
+- Add a wireless mouse under Electronics with SKU MOU-101, price 799, quantity 50, and reorder level 10.
+
+The AI should select the appropriate MCP tool, execute the database operation, and return the result in natural language.
+
+---
+
+## 12. Testing
+
+The project uses pytest for backend testing.
+
+Run all tests from the project root:
 
 ```powershell
 pytest
 ```
 
-The tests cover database constraints, repeatable seeding, validators,
-inventory services, MCP tool registration, API behavior, MCP client
-orchestration, context preservation, and multiple Groq tool calls.
+### Recommended Test Coverage
 
-Run the frontend type-check and production build:
+| Test area | Validation |
+|---|---|
+| Database | Table creation and relationships |
+| Database constraints | Unique SKU and foreign keys |
+| Seeding | Repeatable sample-data insertion |
+| Product search | Name, SKU, and category searches |
+| Stock management | Low-stock and out-of-stock filtering |
+| Stock updates | Correct quantity persistence |
+| Product creation | Product, variant, and inventory creation |
+| MCP tools | Tool registration and invocation |
+| FastAPI | Chat and health endpoints |
+| Groq orchestration | Tool selection and tool-result handling |
+
+### Frontend Production Build
 
 ```powershell
 cd frontend
+
 npm run build
 ```
 
-## Public-repository hygiene
+Verify that the build completes successfully.
 
-The repository ignores:
+---
 
-- `.env` files and secret material
-- Python virtual environments and caches
-- SQLite database files under `data/`
-- pytest, coverage, and build output
-- Node modules and Vite output
-- common IDE and operating-system metadata
+## 13. Security and Reliability
 
-Before publishing, review `git status --ignored`, confirm no real credentials
-are staged, and commit only source code, tests, configuration templates, and
-documentation.
-#   A I I n v e n t o r y M a n a g e m e n t  
- 
+The application follows these engineering practices:
+
+- Parameterized SQL queries to prevent SQL injection.
+- Input validation before executing inventory operations.
+- Unique constraints to prevent duplicate SKUs.
+- Foreign-key enforcement for relational integrity.
+- Database transactions for multi-record product creation.
+- Server-side environment variable management.
+- MCP tool allowlisting before execution.
+- Error handling for invalid and unavailable inventory records.
+- Diagnostic logging to stderr for stdio MCP communication.
+
+---
+
+## 14. Future Improvements
+
+Potential extensions include:
+
+- Inventory transaction history.
+- Stock movement tracking.
+- Multiple warehouse management.
+- Purchase order management.
+- Automated reorder recommendations.
+- Role-based access control.
+- Product analytics and inventory dashboards.
+- Support for additional MCP-compatible AI clients.
+
+These are future enhancements and are not required for the core assignment.
+
+---
+
+## 15. Project Objectives
+
+This project demonstrates practical implementation of:
+
+1. Custom Model Context Protocol server development.
+2. LLM-powered function and tool calling.
+3. AI agent orchestration using Groq.
+4. Database-driven business logic.
+5. Integration of MCP clients and servers.
+6. REST API development using FastAPI.
+7. Full-stack application development using React.
+8. Input validation, error handling, and database integrity.
+
+---
+
+## 16. Author
+
+**AI Inventory Management Agent**
+
+Developed as a technical challenge demonstrating AI-native product engineering, MCP-based tool orchestration, and full-stack application development.
+
+**Technologies:** Python | FastMCP | MCP | Groq | FastAPI | React | TypeScript | SQLite
+
+---
+
